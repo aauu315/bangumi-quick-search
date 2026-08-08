@@ -19,6 +19,8 @@
 
   const POPUP_STYLE_STORAGE_KEY = 'bgmQuickSearchPopupStyle';
   const DEFAULT_POPUP_STYLE = 'full';
+  const OPEN_MODE_STORAGE_KEY = 'bgmQuickSearchOpenMode';
+  const DEFAULT_OPEN_MODE = 'newTab';
 
   /**
    * 根据当前页面域名动态生成搜索地址
@@ -33,6 +35,7 @@
   let mouseX = 0;
   let mouseY = 0;
   let popupStyle = loadPopupStyle();
+  let openMode = loadOpenMode();
   let customizePanelRegistered = false;
 
   // ==================== 个性化设置 ====================
@@ -66,6 +69,26 @@
     const isCompact = popupStyle === 'compact';
     popup.classList.toggle('compact', isCompact);
     popup.title = isCompact ? '在 Bangumi 搜索选中的文字' : '';
+  }
+
+  function loadOpenMode() {
+    try {
+      const savedMode = window.localStorage.getItem(OPEN_MODE_STORAGE_KEY);
+      return savedMode === 'currentPage' ? 'currentPage' : DEFAULT_OPEN_MODE;
+    } catch (error) {
+      console.warn('[BGM搜索] 无法读取跳转方式，将默认打开新标签页', error);
+      return DEFAULT_OPEN_MODE;
+    }
+  }
+
+  function saveOpenMode(value) {
+    openMode = value === 'currentPage' ? 'currentPage' : DEFAULT_OPEN_MODE;
+
+    try {
+      window.localStorage.setItem(OPEN_MODE_STORAGE_KEY, openMode);
+    } catch (error) {
+      console.warn('[BGM搜索] 无法保存跳转方式，本次设置仅在当前页面生效', error);
+    }
   }
 
   function registerCustomizePanel(attempt) {
@@ -106,6 +129,22 @@
           options: [
             { value: 'full', label: '完整：显示图标、提示和选中的文字' },
             { value: 'compact', label: '精简：只显示图标' }
+          ]
+        },
+        {
+          title: '搜索结果打开方式',
+          name: 'bgmQuickSearchOpenMode',
+          type: 'radio',
+          defaultValue: DEFAULT_OPEN_MODE,
+          getCurrentValue: function () {
+            return openMode;
+          },
+          onChange: function (value) {
+            saveOpenMode(value);
+          },
+          options: [
+            { value: 'newTab', label: '新标签页：保留当前页面（默认）' },
+            { value: 'currentPage', label: '当前页面：覆盖后可使用返回键返回' }
           ]
         }
       ]
@@ -203,6 +242,17 @@
   }
 
   // ==================== 搜索 ====================
+  function openSearchResult(keyword) {
+    const searchUrl = getSearchUrl() + encodeURIComponent(keyword);
+
+    if (openMode === 'currentPage') {
+      window.location.assign(searchUrl);
+      return;
+    }
+
+    window.open(searchUrl, '_blank', 'noopener,noreferrer');
+  }
+
   function doSearch(e) {
     e.stopPropagation();
     e.preventDefault();
@@ -213,7 +263,7 @@
     if (!kw) {
       return;
     }
-    window.open(getSearchUrl() + encodeURIComponent(kw), '_blank', 'noopener,noreferrer');
+    openSearchResult(kw);
     hidePopup();
   }
 
@@ -334,7 +384,7 @@
       e.preventDefault();
       const text = window.getSelection().toString().trim();
       if (text && text.length <= 500) {
-        window.open(getSearchUrl() + encodeURIComponent(text), '_blank', 'noopener,noreferrer');
+        openSearchResult(text);
       }
     }
   }
