@@ -17,6 +17,9 @@
 (function () {
   'use strict';
 
+  const POPUP_STYLE_STORAGE_KEY = 'bgmQuickSearchPopupStyle';
+  const DEFAULT_POPUP_STYLE = 'full';
+
   /**
    * 根据当前页面域名动态生成搜索地址
    * 用户在哪个域名下就用哪个域名搜索，避免跳到未登录的域名
@@ -29,6 +32,87 @@
   let selectedText = '';
   let mouseX = 0;
   let mouseY = 0;
+  let popupStyle = loadPopupStyle();
+  let customizePanelRegistered = false;
+
+  // ==================== 个性化设置 ====================
+  function loadPopupStyle() {
+    try {
+      const savedStyle = window.localStorage.getItem(POPUP_STYLE_STORAGE_KEY);
+      return savedStyle === 'compact' ? 'compact' : DEFAULT_POPUP_STYLE;
+    } catch (error) {
+      console.warn('[BGM搜索] 无法读取本地设置，将使用完整浮窗', error);
+      return DEFAULT_POPUP_STYLE;
+    }
+  }
+
+  function savePopupStyle(value) {
+    popupStyle = value === 'compact' ? 'compact' : DEFAULT_POPUP_STYLE;
+
+    try {
+      window.localStorage.setItem(POPUP_STYLE_STORAGE_KEY, popupStyle);
+    } catch (error) {
+      console.warn('[BGM搜索] 无法保存本地设置，本次设置仅在当前页面生效', error);
+    }
+
+    applyPopupStyle();
+  }
+
+  function applyPopupStyle() {
+    if (!popup) {
+      return;
+    }
+
+    const isCompact = popupStyle === 'compact';
+    popup.classList.toggle('compact', isCompact);
+    popup.title = isCompact ? '在 Bangumi 搜索选中的文字' : '';
+  }
+
+  function registerCustomizePanel(attempt) {
+    if (customizePanelRegistered) {
+      return;
+    }
+
+    const currentAttempt = attempt || 0;
+    const ukagaka = window.chiiLib && window.chiiLib.ukagaka;
+
+    if (!ukagaka || typeof ukagaka.addPanelTab !== 'function') {
+      if (currentAttempt < 20) {
+        setTimeout(function () {
+          registerCustomizePanel(currentAttempt + 1);
+        }, 100);
+      } else {
+        console.warn('[BGM搜索] 未找到个性化面板接口');
+      }
+      return;
+    }
+
+    ukagaka.addPanelTab({
+      tab: 'bgm_quick_search',
+      label: '快捷搜索',
+      type: 'options',
+      config: [
+        {
+          title: '浮窗样式',
+          name: 'bgmQuickSearchPopupStyle',
+          type: 'radio',
+          defaultValue: DEFAULT_POPUP_STYLE,
+          getCurrentValue: function () {
+            return popupStyle;
+          },
+          onChange: function (value) {
+            savePopupStyle(value);
+          },
+          options: [
+            { value: 'full', label: '完整：显示图标、提示和选中的文字' },
+            { value: 'compact', label: '精简：只显示图标' }
+          ]
+        }
+      ]
+    });
+
+    customizePanelRegistered = true;
+  }
 
   // ==================== 样式注入 ====================
   function injectStyles() {
@@ -67,6 +151,14 @@
       #bgm-quick-search-popup:active {
         transform: translateY(0) scale(0.96);
       }
+      #bgm-quick-search-popup.compact {
+        gap: 0;
+        padding: 8px;
+      }
+      #bgm-quick-search-popup.compact #bgm-quick-search-label,
+      #bgm-quick-search-popup.compact #bgm-quick-search-text {
+        display: none;
+      }
       #bgm-quick-search-icon {
         width: 18px; height: 18px; flex-shrink: 0;
       }
@@ -104,8 +196,10 @@
       <span id="bgm-quick-search-label">在 Bangumi 搜索</span>
       <span id="bgm-quick-search-text"></span>
     `;
+    popup.setAttribute('aria-label', '在 Bangumi 搜索选中的文字');
     popup.addEventListener('click', doSearch);
     document.body.appendChild(popup);
+    applyPopupStyle();
   }
 
   // ==================== 搜索 ====================
@@ -254,6 +348,7 @@
 
     injectStyles();
     createPopup();
+    registerCustomizePanel();
 
     document.addEventListener('mouseup', onMouseUp, { passive: true });
     document.addEventListener('mousemove', trackMouse, { passive: true });
