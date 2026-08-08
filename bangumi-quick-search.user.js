@@ -2,9 +2,14 @@
 // @name         Bangumi 超合金快捷搜索
 // @namespace    https://bgm.tv/
 // @version      1.0
-// @description  在任意网站选中文本后，鼠标旁弹出 Bangumi（bgm.tv）快捷搜索浮窗
+// @description  在 Bangumi 站内选中文本后，鼠标旁弹出快捷搜索浮窗（跟随当前域名）
 // @author       Cuiqi
-// @match        *://*/*
+// @match        *://bgm.tv/*
+// @match        *://*.bgm.tv/*
+// @match        *://bangumi.tv/*
+// @match        *://*.bangumi.tv/*
+// @match        *://chii.in/*
+// @match        *://*.chii.in/*
 // @grant        none
 // @run-at       document-end
 // ==/UserScript==
@@ -12,7 +17,13 @@
 (function () {
   'use strict';
 
-  const SEARCH_URL = 'https://bgm.tv/subject_search/';
+  /**
+   * 根据当前页面域名动态生成搜索地址
+   * 用户在哪个域名下就用哪个域名搜索，避免跳到未登录的域名
+   */
+  function getSearchUrl() {
+    return 'https://' + window.location.hostname + '/subject_search/';
+  }
 
   let popup = null;
   let selectedText = '';
@@ -77,7 +88,9 @@
 
   // ==================== 创建浮窗 ====================
   function createPopup() {
-    if (popup) return;
+    if (popup) {
+      return;
+    }
     popup = document.createElement('div');
     popup.id = 'bgm-quick-search-popup';
     popup.innerHTML = `
@@ -99,10 +112,14 @@
   function doSearch(e) {
     e.stopPropagation();
     e.preventDefault();
-    if (!selectedText) return;
-    var kw = selectedText.trim();
-    if (!kw) return;
-    window.open(SEARCH_URL + encodeURIComponent(kw), '_blank', 'noopener,noreferrer');
+    if (!selectedText) {
+      return;
+    }
+    const kw = selectedText.trim();
+    if (!kw) {
+      return;
+    }
+    window.open(getSearchUrl() + encodeURIComponent(kw), '_blank', 'noopener,noreferrer');
     hidePopup();
   }
 
@@ -114,18 +131,20 @@
 
   // ==================== 定位（position:fixed，相对于视口） ====================
   function positionPopup() {
-    if (!popup) return;
+    if (!popup) {
+      return;
+    }
 
     // 临时显示以便测量尺寸
     popup.style.visibility = 'hidden';
     popup.style.display = 'flex';
-    var pw = popup.offsetWidth;
-    var ph = popup.offsetHeight;
+    const pw = popup.offsetWidth;
+    const ph = popup.offsetHeight;
     popup.style.visibility = '';
 
     // 弹窗默认出现在鼠标右下方
-    var left = mouseX + 12;
-    var top = mouseY + 16;
+    let left = mouseX + 12;
+    let top = mouseY + 16;
 
     // 右边溢出 → 放鼠标左边
     if (left + pw > window.innerWidth - 8) {
@@ -145,11 +164,16 @@
 
   // ==================== 显示 / 隐藏 ====================
   function showPopup(text) {
-    if (!popup) createPopup();
-    if (!text) { hidePopup(); return; }
+    if (!popup) {
+      createPopup();
+    }
+    if (!text) {
+      hidePopup();
+      return;
+    }
     selectedText = text;
 
-    var textEl = popup.querySelector('#bgm-quick-search-text');
+    const textEl = popup.querySelector('#bgm-quick-search-text');
     if (textEl) {
       textEl.textContent = text.length > 30 ? '"' + text.slice(0, 30) + '…"' : '"' + text + '"';
       textEl.title = text;
@@ -179,19 +203,21 @@
   // ==================== 事件处理 ====================
   function onMouseUp(e) {
     // 忽略弹窗自身点击
-    if (e.target.closest('#bgm-quick-search-popup')) return;
+    if (e.target.closest('#bgm-quick-search-popup')) {
+      return;
+    }
 
     mouseX = e.clientX;
     mouseY = e.clientY;
 
     // 小延迟等 selection 稳定
     setTimeout(function () {
-      var sel = window.getSelection();
+      const sel = window.getSelection();
       if (!sel || sel.isCollapsed) {
         hidePopup();
         return;
       }
-      var text = sel.toString().trim();
+      const text = sel.toString().trim();
       if (!text || text.length > 500) {
         hidePopup();
         return;
@@ -207,12 +233,14 @@
   }
 
   function onKeyDown(e) {
-    if (e.key === 'Escape') hidePopup();
+    if (e.key === 'Escape') {
+      hidePopup();
+    }
     if (e.key === 'B' && e.ctrlKey && e.shiftKey) {
       e.preventDefault();
-      var text = window.getSelection().toString().trim();
+      const text = window.getSelection().toString().trim();
       if (text && text.length <= 500) {
-        window.open(SEARCH_URL + encodeURIComponent(text), '_blank', 'noopener,noreferrer');
+        window.open(getSearchUrl() + encodeURIComponent(text), '_blank', 'noopener,noreferrer');
       }
     }
   }
