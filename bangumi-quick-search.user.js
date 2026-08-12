@@ -724,6 +724,13 @@
       <span id="bgm-quick-search-text"></span>
     `;
     popup.setAttribute('aria-label', '在 Bangumi 搜索选中的文字');
+    popup.addEventListener('mousedown', function (e) {
+      // 浏览器通常会在按下其他元素时折叠文字选区。
+      // 浮窗搜索依赖刚才的选区，因此在真正的 click 发生前保留它。
+      if (e.button === 0) {
+        e.preventDefault();
+      }
+    });
     popup.addEventListener('click', doSearch);
     document.body.appendChild(popup);
     applyPopupStyle();
@@ -841,6 +848,42 @@
     }, 160);
   }
 
+  function captureSelection() {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+      return null;
+    }
+
+    const text = selection.toString().trim();
+    if (!text || text.length > 500) {
+      return null;
+    }
+
+    return {
+      text: text,
+      range: selection.getRangeAt(0).cloneRange()
+    };
+  }
+
+  function restoreSelection(snapshot) {
+    if (!snapshot || !snapshot.range) {
+      return;
+    }
+
+    const range = snapshot.range;
+    if (!range.startContainer.isConnected || !range.endContainer.isConnected) {
+      return;
+    }
+
+    const selection = window.getSelection();
+    if (!selection || (!selection.isCollapsed && selection.toString().trim() === snapshot.text)) {
+      return;
+    }
+
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
   // ==================== 事件处理 ====================
   function onMouseUp(e) {
     if (popupStyle === 'disabled') {
@@ -856,19 +899,27 @@
     mouseX = e.clientX;
     mouseY = e.clientY;
 
+    // 在捕获阶段立即保存 Range。Bangumi 某些评论区域的后续事件处理
+    // 可能会折叠原生选区，不能等到 setTimeout 里才第一次读取。
+    const snapshot = captureSelection();
+    if (!snapshot) {
+      hidePopup();
+      return;
+    }
+
     // 小延迟等 selection 稳定
     setTimeout(function () {
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed) {
-        hidePopup();
-        return;
-      }
-      const text = sel.toString().trim();
-      if (!text || text.length > 500) {
-        hidePopup();
-        return;
-      }
-      showPopup(text);
+      restoreSelection(snapshot);
+      showPopup(snapshot.text);
+
+      // 页面自己的 mouseup / click 回调可能比上面的定时器更晚完成。
+      // 只在接下来的两个渲染帧内补偿，不会长期阻止用户改变选区。
+      requestAnimationFrame(function () {
+        restoreSelection(snapshot);
+        requestAnimationFrame(function () {
+          restoreSelection(snapshot);
+        });
+      });
     }, 10);
   }
 
@@ -902,7 +953,7 @@
     createPopup();
     registerCustomizePanel();
 
-    document.addEventListener('mouseup', onMouseUp, { passive: true });
+    document.addEventListener('mouseup', onMouseUp, { passive: true, capture: true });
     document.addEventListener('mousemove', trackMouse, { passive: true });
     document.addEventListener('click', onClick, { passive: true });
     document.addEventListener('keydown', onKeyDown, { passive: false });
