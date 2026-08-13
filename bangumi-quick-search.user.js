@@ -36,6 +36,7 @@
 
   const initialSettings = loadInitialSettings();
   let popup = null;
+  let popupTextNode = null;
   let selectedText = '';
   let mouseX = 0;
   let mouseY = 0;
@@ -723,6 +724,9 @@
       <span id="bgm-quick-search-label">在 Bangumi 搜索</span>
       <span id="bgm-quick-search-text"></span>
     `;
+    const popupTextElement = popup.querySelector('#bgm-quick-search-text');
+    popupTextNode = document.createTextNode('');
+    popupTextElement.appendChild(popupTextNode);
     popup.setAttribute('aria-label', '在 Bangumi 搜索选中的文字');
     popup.addEventListener('mousedown', function (e) {
       // 浏览器通常会在按下其他元素时折叠文字选区。
@@ -823,7 +827,9 @@
 
     const textEl = popup.querySelector('#bgm-quick-search-text');
     if (textEl) {
-      textEl.textContent = text.length > 30 ? '"' + text.slice(0, 30) + '…"' : '"' + text + '"';
+      // 只修改已有文本节点，避免触发监听 childList 的其他组件。
+      // 若改用 textContent，浏览器会替换子节点，可能间接重写短评并折叠选区。
+      popupTextNode.data = text.length > 30 ? '"' + text.slice(0, 30) + '…"' : '"' + text + '"';
       textEl.title = text;
     }
 
